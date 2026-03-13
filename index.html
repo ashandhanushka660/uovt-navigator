@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UoVT Navigator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom scrollbar */
+        .scrollbar-w-2::-webkit-scrollbar { width: 0.35rem; }
+        .scrollbar-track-gray-lighter::-webkit-scrollbar-track { background: #f3f4f6; }
+        .scrollbar-thumb-rounded::-webkit-scrollbar-thumb { border-radius: 0.5rem; }
+        .scrollbar-thumb-gray::-webkit-scrollbar-thumb { background: #9ca3af; }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen w-screen relative">
+
+    <button id="chat-toggle" class="fixed bottom-6 right-6 bg-[#1e3a8a] text-white p-4 rounded-full shadow-2xl hover:bg-blue-900 transition transform hover:scale-105 focus:outline-none z-50">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+        </svg>
+    </button>
+
+    <div id="chat-window" class="fixed bottom-24 right-6 w-96 bg-white rounded-xl shadow-2xl flex flex-col overflow-hidden font-sans border border-gray-200 z-50 hidden transition-all duration-300">
+        
+        <div class="bg-[#1e3a8a] text-white p-3 flex justify-between items-center shadow-md">
+            <div class="flex items-center space-x-3">
+                <img src="logo.png" alt="UoVT Logo" class="h-10 w-auto bg-white p-1 rounded-md">
+                <div>
+                    <h3 class="font-bold text-lg tracking-wide leading-tight">UoVT Navigator</h3>
+                    <p class="text-xs text-blue-200">Student Portal Support</p>
+                </div>
+                <div class="w-2.5 h-2.5 bg-green-400 rounded-full border border-white animate-pulse ml-2"></div>
+            </div>
+            <button id="close-chat" class="text-white hover:text-gray-300 focus:outline-none">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        <div id="chat-messages" class="flex-1 p-4 overflow-y-auto bg-gray-50 flex flex-col space-y-4 h-[400px] scrollbar-w-2 scrollbar-track-gray-lighter scrollbar-thumb-rounded scrollbar-thumb-gray">
+            
+            <div class="flex flex-col space-y-1 items-start">
+                <div class="bg-white text-gray-800 p-3 rounded-xl rounded-tl-none shadow-sm max-w-[85%] border border-gray-200 text-sm leading-relaxed">
+                    Welcome! I am the UoVT Navigator. How can I assist you with the university portal today?
+                </div>
+            </div>
+
+        </div>
+
+        <div id="typing-indicator" class="hidden px-4 pb-2 bg-gray-50">
+            <div class="text-xs text-gray-500 flex items-center space-x-1">
+                <span>Navigator is analyzing</span>
+                <span class="animate-bounce">.</span><span class="animate-bounce delay-75">.</span><span class="animate-bounce delay-150">.</span>
+            </div>
+        </div>
+
+        <div class="border-t border-gray-200 p-3 bg-white flex items-center space-x-2">
+            <input type="text" id="chat-input" placeholder="Ask about the portal..." class="flex-1 border border-gray-300 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1e3a8a] focus:border-transparent transition-all">
+            <button id="send-btn" class="bg-[#1e3a8a] text-white p-2.5 rounded-lg hover:bg-blue-900 transition-colors focus:outline-none focus:ring-2 focus:ring-[#1e3a8a] focus:ring-offset-1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 transform rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- YOUR N8N WEBHOOK URL ---
+        // This is set to the default local test webhook path.
+        const N8N_WEBHOOK_URL = 'http://localhost:5678/webhook-test/uovt-chat';
+
+        const chatToggle = document.getElementById('chat-toggle');
+        const chatWindow = document.getElementById('chat-window');
+        const closeChat = document.getElementById('close-chat');
+        const chatMessages = document.getElementById('chat-messages');
+        const chatInput = document.getElementById('chat-input');
+        const sendBtn = document.getElementById('send-btn');
+        const typingIndicator = document.getElementById('typing-indicator');
+
+        // UI Toggles
+        chatToggle.addEventListener('click', () => {
+            chatWindow.classList.remove('hidden');
+            chatToggle.classList.add('hidden');
+            chatInput.focus();
+        });
+
+        closeChat.addEventListener('click', () => {
+            chatWindow.classList.add('hidden');
+            chatToggle.classList.remove('hidden');
+        });
+
+        // Add message to screen
+        function appendMessage(text, sender) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'flex flex-col space-y-1 ' + (sender === 'user' ? 'items-end' : 'items-start');
+            
+            const bubble = document.createElement('div');
+            bubble.className = `p-3 rounded-xl shadow-sm max-w-[85%] text-sm leading-relaxed border ${
+                sender === 'user' 
+                ? 'bg-[#1e3a8a] text-white rounded-tr-none border-[#1e3a8a]' 
+                : 'bg-white text-gray-800 rounded-tl-none border-gray-200'
+            }`;
+            
+            // Allow simple line breaks in the AI's response
+            bubble.innerHTML = text.replace(/\n/g, '<br>');
+            
+            msgDiv.appendChild(bubble);
+            chatMessages.appendChild(msgDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        // Send message to n8n Webhook
+        async function sendMessage() {
+            const text = chatInput.value.trim();
+            if (!text) return;
+
+            // 1. Show user's message
+            appendMessage(text, 'user');
+            chatInput.value = '';
+            
+            // 2. Show loading dots
+            typingIndicator.classList.remove('hidden');
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            // 3. POST data to n8n
+            try {
+                const response = await fetch(N8N_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ 
+                        chatInput: text,
+                        sessionId: 'student-001' 
+                    })
+                });
+
+                const data = await response.json();
+                
+                // Hide loading dots
+                typingIndicator.classList.add('hidden');
+                
+                // 4. Output the AI's response
+                if (data.output) {
+                    appendMessage(data.output, 'bot');
+                } else {
+                    appendMessage("Error: The AI Architect did not return an 'output' field.", 'bot');
+                }
+
+            } catch (error) {
+                console.error("Webhook Error:", error);
+                typingIndicator.classList.add('hidden');
+                appendMessage("Connection error. Please make sure your n8n workflow is active and listening.", 'bot');
+            }
+        }
+
+        // Trigger send on click or Enter key
+        sendBtn.addEventListener('click', sendMessage);
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+    </script>
+</body>
+</html>
